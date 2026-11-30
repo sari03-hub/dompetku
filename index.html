@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+  <title>DompetKu</title>
+  <meta name="description" content="Catat pemasukan & pengeluaran langsung ke Google Sheets.">
+  <meta name="theme-color" content="#F7F9FC">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="DompetKu">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <!-- ============ LAYAR PEMBUKA / SETUP ============ -->
+  <section id="screen-setup" class="screen hidden">
+    <div class="setup-wrap">
+      <div class="brand-mark"><img src="icons/icon-192.png" alt=""></div>
+      <h1 class="setup-title">DompetKu</h1>
+      <p class="muted center">Catat keuangan dari HP, langsung tersimpan ke Google Sheets-mu.</p>
+
+      <div class="glass card setup-card">
+        <label class="label" for="in-code">Kode koneksi</label>
+        <textarea id="in-code" class="input" rows="3" placeholder="Tempel kode yang diawali DK1. dari Apps Script"></textarea>
+        <button class="link-btn" id="btn-manual" type="button">Atau isi URL & kunci secara terpisah</button>
+        <div id="manual-fields" class="hidden">
+          <label class="label" for="in-url">URL Aplikasi Web (berakhiran /exec)</label>
+          <input id="in-url" class="input" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+          <label class="label" for="in-token">Kunci rahasia</label>
+          <input id="in-token" class="input" type="password" placeholder="Kunci dari tampilkanKodeKoneksi" autocomplete="off">
+        </div>
+        <p id="setup-error" class="form-error"></p>
+        <button id="btn-connect" class="btn btn-primary btn-block" type="button">Hubungkan</button>
+      </div>
+      <button id="btn-demo" class="btn btn-ghost btn-block" type="button">Coba mode demo dulu</button>
+    </div>
+  </section>
+
+  <!-- ============ LAYAR PIN ============ -->
+  <section id="screen-lock" class="screen hidden">
+    <div class="lock-wrap">
+      <div class="brand-mark sm"><img src="icons/icon-192.png" alt=""></div>
+      <h2 id="lock-title">Masukkan PIN</h2>
+      <p id="lock-sub" class="muted center">PIN melindungi aplikasi di HP ini.</p>
+      <div class="pin-dots" id="pin-dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p id="lock-error" class="form-error center"></p>
+      <div class="keypad" id="keypad">
+        <button>1</button><button>2</button><button>3</button>
+        <button>4</button><button>5</button><button>6</button>
+        <button>7</button><button>8</button><button>9</button>
+        <button class="key-ghost" data-k="skip" id="key-aux"></button><button>0</button><button class="key-ghost" data-k="del" aria-label="Hapus">⌫</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ APLIKASI UTAMA ============ -->
+  <main id="screen-main" class="hidden">
+    <header class="topbar">
+      <div>
+        <p class="topbar-sub" id="greet">Halo 👋</p>
+        <h1 class="topbar-title" id="view-title">Beranda</h1>
+      </div>
+      <div class="topbar-actions">
+        <span class="sync-pill" id="sync-pill" hidden></span>
+        <button class="icon-btn" id="btn-refresh" aria-label="Muat ulang data"></button>
+      </div>
+    </header>
+
+    <div id="views">
+      <section id="v-home" class="view active"></section>
+      <section id="v-history" class="view"></section>
+      <section id="v-stats" class="view"></section>
+      <section id="v-settings" class="view"></section>
+    </div>
+
+    <nav class="bottomnav glass" id="bottomnav">
+      <button data-view="home" class="active"><span class="ni" data-icon="home"></span><span>Beranda</span></button>
+      <button data-view="history"><span class="ni" data-icon="list"></span><span>Riwayat</span></button>
+      <button class="fab" id="fab" aria-label="Tambah transaksi"><span data-icon="plus"></span></button>
+      <button data-view="stats"><span class="ni" data-icon="chart"></span><span>Analisis</span></button>
+      <button data-view="settings"><span class="ni" data-icon="gear"></span><span>Setelan</span></button>
+    </nav>
+  </main>
+
+  <!-- ============ SHEET TAMBAH / EDIT ============ -->
+  <div class="backdrop" id="backdrop"></div>
+  <div class="sheet" id="sheet-add" role="dialog" aria-modal="true" aria-labelledby="add-title">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <h2 id="add-title">Tambah Transaksi</h2>
+      <button class="icon-btn" data-close aria-label="Tutup"></button>
+    </div>
+    <form id="form-add" novalidate>
+      <div class="segmented" id="seg-type"></div>
+
+      <div class="scan-row">
+        <button type="button" class="btn btn-scan" id="btn-scan-cam"><span data-icon="camera"></span> Foto struk / harga</button>
+        <button type="button" class="btn btn-scan-sm" id="btn-scan-gal" aria-label="Pilih dari galeri"><span data-icon="image"></span></button>
+      </div>
+      <div class="scan-status hidden" id="scan-status"></div>
+
+      <div class="amount-box" id="amount-box">
+        <span class="amount-prefix">Rp</span>
+        <input id="in-amount" class="amount-input" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="Nominal">
+      </div>
+      <div class="quick-amounts" id="quick-amounts"></div>
+      <p class="form-error" id="err-amount"></p>
+
+      <label class="label" id="cat-label">Kategori</label>
+      <div class="chips" id="chips-cat"></div>
+      <p class="field-hint" id="cat-hint"></p>
+      <div class="new-cat hidden" id="new-cat">
+        <input class="input" id="in-newcat" placeholder="Nama kategori baru" maxlength="40">
+        <button type="button" class="btn btn-soft" id="btn-newcat-ok">Pakai</button>
+      </div>
+      <p class="form-error" id="err-cat"></p>
+
+      <div id="metode-wrap">
+        <label class="label">Metode</label>
+        <div class="chips" id="chips-metode"></div>
+      </div>
+
+      <label class="label">Tanggal</label>
+      <div class="date-row">
+        <div class="chips nowrap" id="chips-date">
+          <button type="button" class="chip" data-d="0">Hari ini</button>
+          <button type="button" class="chip" data-d="-1">Kemarin</button>
+        </div>
+        <input type="date" class="input input-date" id="in-date">
+      </div>
+
+      <label class="label" for="in-note">Catatan <span class="muted">(opsional)</span></label>
+      <input class="input" id="in-note" maxlength="200" placeholder="mis. makan siang, bensin" autocomplete="off">
+
+      <div class="sheet-actions">
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="btn-save">Simpan</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ============ SHEET DETAIL ============ -->
+  <div class="sheet" id="sheet-detail" role="dialog" aria-modal="true">
+    <div class="sheet-handle"></div>
+    <div id="detail-body"></div>
+  </div>
+
+  <!-- ============ MODAL KONFIRMASI ============ -->
+  <div class="modal" id="modal" role="alertdialog" aria-modal="true">
+    <div class="modal-card glass">
+      <div class="modal-icon" id="modal-icon"></div>
+      <h3 id="modal-title"></h3>
+      <p id="modal-text" class="muted"></p>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="modal-cancel">Batal</button>
+        <button class="btn btn-danger" id="modal-ok">Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <input type="file" id="file-cam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="file-gal" accept="image/*" hidden>
+
+  <script src="app.js"></script>
+</body>
+</html>
